@@ -19,6 +19,8 @@ de saison, avec les restes enchaînés. Elle produit aussi la liste de courses d
   vacances scolaires, portions…).
 - Synchronisation en temps réel entre nos deux téléphones (Supabase), utilisable hors connexion.
 - **Google Agenda** : nos postes envoyés automatiquement dans un agenda « Planning travail » de chacun.
+- **Chauffage** : le thermostat Netatmo du salon est programmé automatiquement à partir du planning
+  (postes, école de Martin, grands-parents, maison vide, visites), avec un aperçu des 7 prochains jours.
 
 ---
 
@@ -267,6 +269,101 @@ un mois en arrière, et tous ceux déjà saisis pour la suite).
 > Si Google retire l'accès (mot de passe changé, accès révoqué), les Réglages affichent ⚠️ et un bouton
 > **Reconnecter** : tout est renvoyé à la reconnexion.
 
+### Le chauffage (thermostat Netatmo)
+
+L'onglet **🔥 Chauffage** programme le thermostat Netatmo du salon (installation relais + thermostat de
+l'app Home + Control) à partir du planning déjà saisi. Rien d'autre à saisir au quotidien : changer un poste,
+un séjour des grands-parents, une période « maison vide » ou une visite met le thermostat à jour environ
+5 minutes plus tard (plusieurs modifications rapprochées sont regroupées), et tout est recalculé chaque nuit
+à 3h. C'est Supabase qui parle à Netatmo, même téléphones éteints.
+
+- **Aperçu** : les 7 prochains jours en barres colorées (Confort, Éco, Nuit, Grands-parents, Visite, Maison vide)
+  avec l'heure de chaque changement. C'est l'heure à laquelle la température doit être **atteinte** : le thermostat
+  anticipe lui-même la chauffe.
+- **Pilotage automatique** : active le planning Netatmo dédié « **Auto – Appli** ». Le couper remet le planning qui
+  était actif avant. Les autres plannings Netatmo ne sont jamais modifiés.
+- **🔥 + chaud maintenant** : +2 °C pendant 2 h (réglable), puis retour automatique au planning. **Annuler** y revient
+  tout de suite.
+- **🧳 Maison vide** (vacances, week-end…) : Éco (ou hors-gel, au choix dans les réglages) du départ au retour, puis
+  Confort à l'heure de retour. Au-delà de 7 jours, le thermostat est mis en mode « absent » (ou « hors-gel ») avec
+  une heure de fin, 3 h avant le retour (réglable), pour que le planning reprenne et chauffe à temps.
+- **👋 Visites** : date, de… à…, température (20 °C par défaut), prioritaire sur le reste du planning.
+- **Statut** : dernière synchronisation (OK ou erreur, date), température mesurée, consigne, journal.
+
+**Les règles** (toutes réglables dans *Réglages du chauffage*, en bas de l'onglet) :
+
+| Règle | Fonctionnement |
+|---|---|
+| Températures | Confort 19 °C, Éco 16 °C, Nuit 17 °C ; grands-parents présents : Confort + 1 °C (20 °C) toute la journée. |
+| Nuit | À partir de 21h00 et jusqu'au premier lever. |
+| Lever | 7h00 les jours d'école (lundi, mardi, jeudi, vendredi) ; 8h00 le mercredi, le week-end, les vacances et les jours fériés. |
+| Poste du matin (M) | Confort dès le lever de la personne (Julien 5h00, Julie 5h30 ; le plus tôt si vous êtes tous les deux du matin). Après son départ (6h00), retour en Nuit jusqu'au lever des autres seulement si l'écart dépasse 1h30, sinon on reste en Confort. |
+| Trajet | Départ 15 min avant le poste, retour 15 min après (réglage « Trajet » des repas). |
+| Martin | À l'école de 8h30 à 16h30 les jours d'école ; sinon à la maison (le mercredi et le week-end, il peut rester seul de 13h à 14h15 : la maison est occupée). |
+| Sieste | Un jour d'école, celui qui rentre d'un poste du matin dort jusqu'à 16h00 : il ne compte pas comme présent. |
+| Occupation | La maison est occupée si au moins une personne éveillée y est (adulte, Martin, grands-parents) : Confort ; sinon Éco. |
+| Arrondi | Au quart d'heure : une montée en température est avancée, une baisse retardée. |
+
+Exemple : un lundi « un M + un S » → Nuit jusqu'à 5h00, Confort, **Éco de 13h00 à 16h00**, Confort, Nuit à 21h00.
+
+**Mise en place, une seule fois, depuis un ordinateur (~20 min) :**
+
+*A. Créer l'application Netatmo* — sur [dev.netatmo.com](https://dev.netatmo.com) :
+1. **Log in** avec le compte Netatmo qui pilote le thermostat dans l'app Home + Control (même adresse, même mot de passe).
+2. Menu de ton compte → **My apps** → **Create** (ou « Create an app »). Remplis :
+   - **App name** : `Chauffage famille` ; **Description** : `Programmation du thermostat depuis notre planning` ;
+   - **Data Protection Officer name / email** : ton nom et ton adresse ;
+   - laisse vides *Redirect URI* et *Webhook URL* ; coche l'acceptation des conditions → **Save**.
+3. La page de l'application affiche **client ID** et **client secret** : garde-les pour l'étape C.
+
+*B. Obtenir le jeton (générateur de jetons)* — sur la même page de l'application, section **Token generator** :
+1. Choisis les scopes **`read_thermostat`** et **`write_thermostat`** (et rien d'autre).
+2. **Generate Token** → Netatmo demande d'autoriser l'application → **Yes, I accept**.
+3. Deux valeurs s'affichent : *Access Token* et *Refresh Token*. Copie le **Refresh Token** (l'autre ne sert pas).
+
+   Ce jeton ne sert qu'au premier démarrage : Netatmo en donne un nouveau à chaque rafraîchissement (toutes les
+   3 h environ), et la fonction garde toujours le dernier dans une table privée de Supabase. Il n'est jamais
+   envoyé aux téléphones.
+
+*C. Supabase* :
+1. **SQL Editor** → **New query** → colle le contenu de
+   [`supabase/migrations/20261208120000_collections_chauffage.sql`](supabase/migrations/20261208120000_collections_chauffage.sql)
+   → **Run** (ajoute les collections « maison vide » et « visites »).
+2. **New query** → colle le contenu de [`supabase/chauffage.sql`](supabase/chauffage.sql) → **Run**. Il crée le
+   schéma privé `chauffage` (jetons, état, journal), le déclencheur sur le planning et les tâches planifiées
+   (`chauffage` chaque minute s'il y a du travail, `chauffage-nuit` pour 3h).
+3. **Edge Functions → Secrets** → ajoute :
+   - `NETATMO_CLIENT_ID` : le client ID (étape A3) ;
+   - `NETATMO_CLIENT_SECRET` : le client secret (étape A3) ;
+   - `NETATMO_REFRESH_TOKEN` : le Refresh Token (étape B3).
+
+*D. Déployer* : les secrets GitHub `SUPABASE_ACCESS_TOKEN` et `SUPABASE_PROJECT_REF` sont ceux de l'agenda Google
+(sinon, voir *Le planning dans Google Agenda*, étape C). Fusionne la branche dans la branche principale, ou
+**Actions → Tests et déploiement → Run workflow** : le job « fonction-chauffage » déploie la fonction `chauffage`,
+et le site est republié avec le nouvel onglet.
+
+*E. Tester* :
+1. Dans l'app, onglet **🔥 Chauffage**. Ouvrir cet écran **une première fois est indispensable** : la fonction y
+   note son adresse, que la tâche planifiée utilise ensuite. La carte *Thermostat* doit afficher « Salon » et la
+   température mesurée. Si la pièce s'appelle autrement dans Home + Control, corrige *Pièce Netatmo* dans
+   *Réglages du chauffage*.
+2. **Synchroniser maintenant** → « Planning envoyé au thermostat ». Dans l'app **Home + Control** → thermostat →
+   plannings : un planning **« Auto – Appli »** est apparu (pas encore actif). Vérifie ses horaires jour par jour
+   avec l'aperçu.
+3. Active **Pilotage automatique** : « Auto – Appli » devient le planning actif dans Home + Control. Coupe-le puis
+   réactive-le pour vérifier le retour à ton planning habituel.
+4. **+ chaud maintenant** : la consigne monte de 2 °C dans Home + Control ; **Annuler** la remet.
+5. Change un poste dans l'onglet Planning : l'aperçu change tout de suite, et environ 5 minutes plus tard la
+   carte affiche une nouvelle synchronisation.
+6. En cas de doute, le journal est dans la carte *Thermostat* ; dans Supabase → SQL Editor :
+   `select * from chauffage.journal order by id desc limit 20;` et `select jobname, schedule from cron.job;`.
+
+> **Jeton refusé** (mot de passe Netatmo changé, accès retiré sur dev.netatmo.com…) : la carte affiche ⚠️. Génère un
+> nouveau jeton (étape B), remplace le secret `NETATMO_REFRESH_TOKEN`, puis **Synchroniser maintenant**.
+>
+> **En cas de panne** de Netatmo ou de Supabase, rien n'est effacé : le thermostat garde le dernier planning reçu
+> (une semaine type qui se répète) et la synchronisation réessaie toute seule.
+
 ### Courses
 En haut de la liste, réponds aux questions de la semaine : « Reste-t-il de quoi faire les petits-déjeuners ? »,
 « … les goûters ? », « … des bananes ? », et le rappel « As-tu pensé aux yaourts de Martin ? ». « Non, à racheter » ajoute les articles correspondants dans les bons rayons
@@ -348,6 +445,15 @@ supabase/functions/agenda-google/  fonction Supabase (Deno) qui écrit dans Goog
   planning.js        calcul des événements (pur, testé)
   synchro.js         connexion OAuth, file d'attente, envoi des différences
   google.js          appels à l'API Google
+supabase/functions/_shared/calendrier.js  vacances scolaires zone A et jours fériés (source unique,
+                     utilisée aussi par l'application) : c'est ici qu'on ajoute une année scolaire
+supabase/functions/chauffage/      fonction Supabase (Deno) qui programme le thermostat Netatmo
+  moteur.js          règles de chauffage → créneaux par jour → planning Netatmo (pur, testé, utilisé aussi par l'app)
+  synchro.js         jetons, découverte de la maison, envoi du planning, maison vide, + chaud, pilotage
+  netatmo.js         appels à l'API Netatmo Energy
+supabase/chauffage.sql  schéma privé, déclencheur et tâches planifiées du chauffage
+supabase/migrations/  modifications de schéma d'un projet existant (à exécuter dans l'ordre)
+src/chauffage.js     aperçu et dialogue avec la fonction chauffage ; src/vues/Chauffage.jsx : l'écran
 tests/               tests unitaires
 ```
 
@@ -355,7 +461,24 @@ tests/               tests unitaires
 
 ## ⚠️ Limites connues
 
-- **Vacances scolaires** : les dates de la zone A (2025-2026 et 2026-2027) sont saisies dans le code de
+- **Chauffage — API Netatmo non testée en conditions réelles** : la documentation de dev.netatmo.com n'était pas
+  accessible pendant le développement. Les formats (planning `timetable` en minutes depuis lundi 00:00, zones
+  `rooms`/`therm_setpoint_temperature`, types de zones 0 Confort / 1 Nuit / 5 Éco / 4 personnalisée, appels en
+  formulaire ou en JSON) suivent la bibliothèque de référence `pyatmo` (utilisée par Home Assistant) et sont
+  testés contre un faux Netatmo. Le premier essai réel (étape E) le confirmera ; en cas d'erreur, le message de
+  Netatmo est dans le journal.
+- **Chauffage — semaine type** : Netatmo ne connaît qu'une semaine qui se répète. Les 7 prochains jours y sont
+  réécrits chaque nuit ; si la synchronisation s'arrête plus d'une semaine, l'ancienne semaine se répète.
+- **Chauffage — pilotage** : si quelqu'un change le planning actif ou passe en mode manuel dans l'app Home + Control,
+  l'application ne le remet pas d'elle-même (réactiver le pilotage le fait). La maison vide de plus de 7 jours n'est
+  appliquée que si le pilotage automatique est actif.
+- **Chauffage — règles non prises en compte** : absences ponctuelles aux repas (cases « absent »), postes de nuit
+  (traités comme une absence jusqu'à minuit), sieste en dehors des jours d'école (inutile : Martin est à la maison).
+- **Formation (F)** : les horaires par défaut de l'application sont 9h00–17h00 (et non 8h30–16h30). Le chauffage
+  utilise ceux de **Réglages → Postes** : corrige-les là si besoin (cela vaut aussi pour les repas et l'agenda).
+
+- **Vacances scolaires** : les dates de la zone A (2025-2026 et 2026-2027) sont saisies dans le code
+  ([`supabase/functions/_shared/calendrier.js`](supabase/functions/_shared/calendrier.js), utilisé par les repas et le chauffage) de
   mémoire, sans vérification sur le site officiel. **Vérifie-les** sur education.gouv.fr, et corrige-les
   ou complète-les dans **Réglages → Vacances scolaires**.
 - **Horaire de la danse** : le début est supposé à 19h00. Ajuste-le dans **Réglages → Activités** s'il est
