@@ -130,3 +130,16 @@ details > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .recette { white-space: pre-line; font-size: .85rem; margin-top: 4px; }
 .champ.stock { margin-bottom: 10px; }
 .champ.stock textarea { min-height: 72px; font-family: inherit; font-size: .9rem; color: var(--texte); }
+
+/* Chauffage */
+.legende { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .78rem; color: var(--doux); margin: 8px 0; }
+.legende i, .creneaux-texte i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.jour-chauffage { border-top: 1px solid var(--ligne); padding: 8px 0; }
+.jour-chauffage-titre { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.barre { display: flex; height: 18px; border-radius: 6px; overflow: hidden; margin-top: 6px; background: var(--ligne); }
+.barre span { height: 100%; }
+.barre span + span { border-left: 1px solid var(--carte); }
+.graduation { display: flex; justify-content: space-between; font-size: .68rem; color: var(--doux); }
+.creneaux-texte { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: .78rem; margin-top: 2px; }
+label.case.interrupteur { display: flex; gap: 10px; align-items: flex-start; }
+.interrupteur input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); }

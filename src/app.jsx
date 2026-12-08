@@ -11,6 +11,7 @@ import { configure, supabase, initialiserSync, surSession, useSync, quandSynchro
 import { lundiDe, aujourdhui, joursDeLaSemaine } from './moteur/dates.js';
 import { Semaine } from './vues/Semaine.jsx';
 import { Planning } from './vues/Planning.jsx';
+import { Chauffage } from './vues/Chauffage.jsx';
 import { retourAgenda } from './agenda.js';
 
 semer('plats', PLATS_DEPART, VERSION_PLATS);
@@ -21,6 +22,7 @@ const ONGLETS = [
   { id: 'planning', libelle: 'Planning', icone: '📅' },
   { id: 'plats', libelle: 'Plats', icone: '📖' },
   { id: 'courses', libelle: 'Courses', icone: '🛒' },
+  { id: 'chauffage', libelle: 'Chauffage', icone: '🔥' },
   { id: 'reglages', libelle: 'Réglages', icone: '⚙️' },
 ];
 
@@ -75,6 +77,7 @@ export function App() {
         {onglet === 'planning' && <Planning />}
         {onglet === 'plats' && <Plats />}
         {onglet === 'courses' && <Courses lundi={lundi} setLundi={setLundi} />}
+        {onglet === 'chauffage' && <Chauffage />}
         {onglet === 'reglages' && <Reglages />}
       </main>
       <nav class="onglets">
