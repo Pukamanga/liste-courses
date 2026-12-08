@@ -237,7 +237,9 @@ async function noterResultat(S, ok, message) {
 export async function traiter(S, { force = false } = {}) {
   return avecVerrou(S, async () => {
     const dus = await S.q(
-      `select cle, pas_avant from chauffage.file where pas_avant <= now() or $1::boolean`, [force]);
+      // pas_avant relu en texte : un Date JavaScript perdrait les microsecondes de Postgres, et la
+      // demande ne serait plus reconnue au moment de la retirer (synchro relancée chaque minute)
+      `select cle, pas_avant::text as pas_avant from chauffage.file where pas_avant <= now() or $1::boolean`, [force]);
     if (!dus.length && !force) return { statut: 'rien' };
     let res;
     try {
