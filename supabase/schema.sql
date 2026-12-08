@@ -32,9 +32,11 @@ revoke all on function public.est_membre() from public, anon;
 grant execute on function public.est_membre() to authenticated;
 
 -- 3. Données de l'application : un « document » JSON par élément
---    (jours du planning, plats, menus, courses, réglages, grands-parents)
+--    (jours du planning, plats, menus, courses, réglages, grands-parents, maison vide, visites).
+--    Sur un projet existant, la liste des collections est mise à jour par supabase/migrations/.
 create table if not exists public.docs (
-  coll       text   not null check (coll in ('jours', 'gp', 'plats', 'menus', 'courses', 'reglages')),
+  coll       text   not null constraint docs_coll_check
+                    check (coll in ('jours', 'gp', 'plats', 'menus', 'courses', 'reglages', 'maisonvide', 'visites')),
   id         text   not null check (char_length(id) between 1 and 100),
   data       jsonb  not null default '{}'::jsonb check (octet_length(data::text) < 200000),
   updated_at bigint not null,                -- horodatage du téléphone (ms)
