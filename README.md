@@ -461,12 +461,11 @@ tests/               tests unitaires
 
 ## ⚠️ Limites connues
 
-- **Chauffage — API Netatmo non testée en conditions réelles** : la documentation de dev.netatmo.com n'était pas
-  accessible pendant le développement. Les formats (planning `timetable` en minutes depuis lundi 00:00, zones
-  `rooms`/`therm_setpoint_temperature`, types de zones 0 Confort / 1 Nuit / 5 Éco / 4 personnalisée, appels en
-  formulaire ou en JSON) suivent la bibliothèque de référence `pyatmo` (utilisée par Home Assistant) et sont
-  testés contre un faux Netatmo. Le premier essai réel (étape E) le confirmera ; en cas d'erreur, le message de
-  Netatmo est dans le journal.
+- **Chauffage — API Netatmo** : la documentation de dev.netatmo.com n'était pas accessible pendant le
+  développement ; les formats suivent la bibliothèque de référence `pyatmo` (utilisée par Home Assistant). Ils ont été
+  validés sur le vrai thermostat le 8 décembre 2026 (création et mise à jour du planning, pilotage automatique,
+  « + chaud »). Le mode absent des maisons vides de plus de 7 jours n'a pas encore servi en réel : en cas d'erreur,
+  le message de Netatmo est dans le journal.
 - **Chauffage — semaine type** : Netatmo ne connaît qu'une semaine qui se répète. Les 7 prochains jours y sont
   réécrits chaque nuit ; si la synchronisation s'arrête plus d'une semaine, l'ancienne semaine se répète.
 - **Chauffage — pilotage** : si quelqu'un change le planning actif ou passe en mode manuel dans l'app Home + Control,
@@ -474,13 +473,10 @@ tests/               tests unitaires
   appliquée que si le pilotage automatique est actif.
 - **Chauffage — règles non prises en compte** : absences ponctuelles aux repas (cases « absent »), postes de nuit
   (traités comme une absence jusqu'à minuit), sieste en dehors des jours d'école (inutile : Martin est à la maison).
-- **Formation (F)** : les horaires par défaut de l'application sont 9h00–17h00 (et non 8h30–16h30). Le chauffage
-  utilise ceux de **Réglages → Postes** : corrige-les là si besoin (cela vaut aussi pour les repas et l'agenda).
-
-- **Vacances scolaires** : les dates de la zone A (2025-2026 et 2026-2027) sont saisies dans le code
-  ([`supabase/functions/_shared/calendrier.js`](supabase/functions/_shared/calendrier.js), utilisé par les repas et le chauffage) de
-  mémoire, sans vérification sur le site officiel. **Vérifie-les** sur education.gouv.fr, et corrige-les
-  ou complète-les dans **Réglages → Vacances scolaires**.
+- **Vacances scolaires** : les dates de la zone A (2025-2026 et 2026-2027) sont dans le code
+  ([`supabase/functions/_shared/calendrier.js`](supabase/functions/_shared/calendrier.js), utilisé par les repas et le
+  chauffage) et ont été vérifiées. Pour une nouvelle année scolaire, ajoute ses dates dans ce fichier (calendrier
+  officiel sur education.gouv.fr) ou dans **Réglages → Vacances scolaires**.
 - **Horaire de la danse** : le début est supposé à 19h00. Ajuste-le dans **Réglages → Activités** s'il est
   différent : il détermine si Julie est là pour préparer le dîner le mardi.
 - **Synchronisation** : la règle est « la dernière modification gagne », document par document. Si vous
