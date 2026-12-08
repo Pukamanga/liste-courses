@@ -368,6 +368,14 @@ describe('envoi du planning', () => {
     expect((await etat()).statut).toBe('ok');
   });
 
+  it('retire la demande traitée même avec une heure à la microseconde (comme sur Supabase)', async () => {
+    const n = fauxNetatmo();
+    await q(`insert into chauffage.file (cle, pas_avant) values ('planning', '2026-01-01 10:00:00.123456+00')`);
+    expect(await traiter(S(n))).toMatchObject({ statut: 'fait' });
+    expect(await q('select * from chauffage.file')).toEqual([]);
+    expect(await traiter(S(n))).toEqual({ statut: 'rien' }); // pas de nouvelle synchro la minute suivante
+  });
+
   it('ne lance pas deux traitements en même temps', async () => {
     await q(`update chauffage.etat set verrou_jusqu = now() + interval '1 minute'`);
     expect(await traiter(S(fauxNetatmo()), { force: true })).toEqual({ statut: 'occupe' });
