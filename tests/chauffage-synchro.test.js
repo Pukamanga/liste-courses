@@ -187,6 +187,7 @@ beforeAll(async () => {
   await db.exec(lire('chauffage.sql'));
   await db.exec(lire('chauffage.sql')); // ré-exécutable
   await db.exec(lire('migrations/20261208120000_collections_chauffage.sql'));
+  await db.exec(lire('migrations/20261222120000_collection_absences.sql'));
 }, 60_000);
 
 beforeEach(async () => {
@@ -201,6 +202,7 @@ describe('base de données', () => {
   it('accepte les nouvelles collections « maisonvide » et « visites », pas les autres', async () => {
     await mettreDoc('maisonvide', 'mv1', { debut: '2026-12-20', fin: '2026-12-27' });
     await mettreDoc('visites', 'v1', { date: '2026-12-12', debut: '14:00', fin: '18:00', temp: 20 });
+    await mettreDoc('absences', 'a1', { qui: ['martin'], debut: '2026-12-20', fin: '2026-12-27' });
     await expect(mettreDoc('autre', 'x', {})).rejects.toThrow(/docs_coll_check/);
   });
 
@@ -239,7 +241,7 @@ describe('déclencheur', () => {
   });
 
   it('suit les grands-parents, la maison vide, les visites et les réglages utiles seulement', async () => {
-    for (const [coll, id, data] of [['gp', 'g1', { debut: 'a' }], ['maisonvide', 'm', {}], ['visites', 'v', {}], ['reglages', 'chauffage', { nuit: '21:30' }], ['reglages', 'regles', { postes: {} }]]) {
+    for (const [coll, id, data] of [['gp', 'g1', { debut: 'a' }], ['maisonvide', 'm', {}], ['visites', 'v', {}], ['absences', 'a', {}], ['reglages', 'chauffage', { nuit: '21:30' }], ['reglages', 'regles', { postes: {} }]]) {
       await q('truncate chauffage.file');
       await mettreDoc(coll, id, data);
       expect((await file()).length, `${coll}/${id}`).toBe(1);

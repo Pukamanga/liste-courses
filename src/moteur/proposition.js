@@ -115,6 +115,8 @@ export function proposer(creneaux, plats, menus, reglages, options = {}) {
     // un plat supprimé de la base (ou jamais existé) laisse le créneau vide
     const platExiste = m?.platId && plats[m.platId] && !plats[m.platId].deleted;
     if (!m || m.deleted || (!platExiste && !m.aucun)) continue;
+    // plus personne à ce repas (absence…) : la proposition automatique n'a plus lieu d'être
+    if (c.vide && !m.aucun && !m.verrouille && !estNote(m)) continue;
     if (options.effacer && !m.verrouille && !estNote(m) && !m.aucun) continue;
     // ancienne proposition qui ne respecte plus les règles : remplacée (sauf si verrouillée ou notée)
     if (!m.aucun && !m.verrouille && !estNote(m) && !propositionValide(m, c, plats, reglages)) continue;

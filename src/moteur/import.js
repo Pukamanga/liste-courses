@@ -12,7 +12,7 @@ function code(v) {
   return ALIAS[c] || c;
 }
 
-export function analyserImport(texte, reglages, periodesGP = []) {
+export function analyserImport(texte, reglages, periodesGP = [], absences = []) {
   const res = { mois: null, jours: {}, erreurs: [], avertissements: [], manquants: [] };
   let data;
   try {
@@ -44,7 +44,7 @@ export function analyserImport(texte, reglages, periodesGP = []) {
     }
     if (cles.vtt === true) entree.vtt = true;
     res.jours[date] = entree;
-    const w = avertissementSaisie(date, entree, reglages, periodesGP);
+    const w = avertissementSaisie(date, entree, reglages, periodesGP, absences);
     if (w) res.avertissements.push(`${date} : ${w}`);
   }
   for (const d of valides) {

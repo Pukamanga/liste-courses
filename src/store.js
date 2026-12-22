@@ -3,7 +3,7 @@
 // modifications locales et applique les modifications distantes (la plus récente gagne).
 import { useEffect, useState } from 'preact/hooks';
 
-export const COLLECTIONS = ['jours', 'gp', 'plats', 'menus', 'courses', 'reglages', 'maisonvide', 'visites'];
+export const COLLECTIONS = ['jours', 'gp', 'plats', 'menus', 'courses', 'reglages', 'maisonvide', 'visites', 'absences'];
 const CLE = 'repas:docs:v1';
 const CLE_ATTENTE = 'repas:attente:v1';
 

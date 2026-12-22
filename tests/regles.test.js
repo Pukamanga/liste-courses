@@ -196,3 +196,56 @@ describe('règle M/S et grands-parents', () => {
     expect(REGLAGES_DEFAUT.postes.M2).toMatchObject({ debut: '08:30', fin: '16:30' });
   });
 });
+
+describe('absences individuelles (périodes)', () => {
+  const abs = (qui, debut, heureDepart, fin, heureRetour) => [{ qui: [].concat(qui), debut, heureDepart, fin, heureRetour }];
+  // Semaine du lundi 2 novembre 2026 ; samedi 7, dimanche 8
+  const RR = { moi: 'R', julie: 'R' };
+
+  it('Julie part du samedi 10h au dimanche 18h : absente aux repas, de retour pour le dîner', () => {
+    const a = abs('julie', '2026-11-07', '10:00', '2026-11-08', '18:00');
+    const sam = analyserJour('2026-11-07', RR, R, [], a);
+    const dim = analyserJour('2026-11-08', RR, R, [], a);
+    expect(sam.creneaux.midi.qui).toEqual(['moi', 'martin']);
+    expect(sam.creneaux.soir.convives).toBe(1.75);
+    expect(dim.creneaux.midi.qui).toEqual(['moi', 'martin']);
+    expect(dim.creneaux.soir.qui).toEqual(['moi', 'julie', 'martin']);
+    expect(analyserJour('2026-11-09', RR, R, [], a).absences).toEqual([]);
+  });
+
+  it('Martin chez sa grand-mère : retiré des repas, plus d’avertissement de garde', () => {
+    const a = abs('martin', '2026-11-01', '09:00', '2026-11-05', '18:00');
+    const j = analyserJour('2026-11-02', { moi: 'S', julie: 'S' }, R, [], a);
+    expect(j.avertissements).toEqual([]);
+    expect(j.creneaux.soir.vide).toBe(true);
+    expect(avertissementSaisie('2026-11-02', { moi: 'M', julie: 'M' }, R, [], a)).toBe(null);
+    const mer = analyserJour('2026-11-04', RR, R, [], a);
+    expect(mer.creneaux.midi.martin).toBe(false);
+    expect(mer.creneaux.midi.moments[0].heure).toBe('12:30'); // plus de théâtre ce jour-là
+  });
+
+  it('un parent en M ou S pendant l’absence de l’autre : qui s’occupe de Martin ?', () => {
+    const a = abs('julie', '2026-11-07', '05:00', '2026-11-08', '18:00');
+    const j = analyserJour('2026-11-07', { moi: 'M' }, R, [], a);
+    expect(j.avertissements).toContain("Julien en M pendant l'absence de Julie : qui s'occupe de Martin ?");
+    expect(j.incomplet).toBe(true); // elle part à 5h : la journée n'est pas entièrement couverte
+    expect(analyserJour('2026-11-07', { moi: 'M' }, R, GP, a).avertissements.join()).not.toMatch(/s'occupe/);
+    const b = abs('julie', '2026-11-06', '18:00', '2026-11-08', '18:00');
+    expect(analyserJour('2026-11-07', { moi: 'R' }, R, [], b).incomplet).toBe(false);
+  });
+
+  it('retour juste avant le dîner : présent, mais peu de temps pour cuisiner', () => {
+    const a = abs(['moi', 'martin'], '2026-11-07', '09:00', '2026-11-07', '19:15');
+    const j = analyserJour('2026-11-07', { moi: 'R', julie: 'S' }, R, [], a);
+    expect(j.creneaux.soir.qui).toEqual(['moi', 'martin']);
+    expect(j.creneaux.soir.prepDispo).toBe(15);
+    expect(j.jourCuisine).toBe(false);
+  });
+
+  it('les activités de la personne absente sont ignorées', () => {
+    const a = abs('moi', '2026-11-03', '07:00', '2026-11-05', '23:00');
+    const j = analyserJour('2026-11-03', RR, R, [], a);
+    expect(j.vtt).toBe(false);
+    expect(j.activites.filter((x) => x.qui === 'moi').every((x) => x.ignoree)).toBe(true);
+  });
+});

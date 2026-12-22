@@ -25,6 +25,7 @@ export function apercu(maintenant = new Date()) {
   return septJours(dateParis(maintenant), {
     jours: donnees('jours'),
     gp: liste('gp'),
+    absences: liste('absences'),
     maisonVide: liste('maisonvide'),
     visites: liste('visites'),
     R: reglages(),

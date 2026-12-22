@@ -19,6 +19,8 @@ de saison, avec les restes enchaînés. Elle produit aussi la liste de courses d
   vacances scolaires, portions…).
 - Synchronisation en temps réel entre nos deux téléphones (Supabase), utilisable hors connexion.
 - **Google Agenda** : nos postes envoyés automatiquement dans un agenda « Planning travail » de chacun.
+- **Absences** : week-end de l'un, séjour de Martin chez sa grand-mère… saisis une fois, pris en compte dans les
+  repas, les courses et le chauffage.
 - **Chauffage** : le thermostat Netatmo du salon est programmé automatiquement à partir du planning
   (postes, école de Martin, grands-parents, maison vide, visites), avec un aperçu des 7 prochains jours.
 
@@ -168,6 +170,24 @@ les modifications sont envoyées au retour du réseau.
 > `{"mois":"2026-11","jours":{"2026-11-01":{"moi":"M","julie":"S"}, …}}` avec un objet pour chaque jour du mois,
 > et uniquement les codes M, S, M2, F, R, CA.
 
+### Les absences
+Quand l'un de nous part sans les autres (Martin chez sa grand-mère, week-end de Julie…) : onglet **Planning** →
+**🧳 Absences** → qui part, jour et heure de départ, jour et heure de retour à la maison → **Ajouter**. Ensuite :
+- **Repas et courses** : la personne est retirée des repas pris pendant son absence (elle dîne à la maison si elle
+  rentre avant l'heure du repas), les quantités de la liste de courses baissent, et elle ne compte plus comme cuisinier.
+  Dans les semaines déjà proposées, les plats non verrouillés des repas où il n'y a plus personne sont retirés.
+- **Chauffage** : elle ne compte plus comme présente. Si tout le monde est absent en même temps, la maison passe en
+  Éco (jour et nuit) jusqu'au premier retour.
+- **Garde de Martin** : ⚠️ si l'un est en M ou en S pendant l'absence de l'autre ; aucun avertissement si Martin est absent.
+
+Pour un départ de toute la famille, utilise de préférence **Chauffage → Maison vide** (hors-gel possible, mode absent
+au-delà de 7 jours) ; cette période-là ne change pas les repas.
+
+> **Mise en place, une seule fois** (application déjà installée) : dans Supabase → **SQL Editor** → **New query**, colle
+> [`supabase/migrations/20261222120000_collection_absences.sql`](supabase/migrations/20261222120000_collection_absences.sql)
+> → **Run**, puis de nouveau tout [`supabase/chauffage.sql`](supabase/chauffage.sql) → **Run**. Tant que ce n'est pas
+> fait, les absences restent sur le téléphone où elles sont saisies (un bandeau le signale).
+
 ### La semaine
 - **Proposer** remplit la semaine. Les repas verrouillés 🔒 et ceux déjà notés sont conservés.
 - **🎲 Autre idée** remplace un plat (le plat refusé n'est plus reproposé pour ce repas), **Choisir…**
@@ -301,6 +321,7 @@ un séjour des grands-parents, une période « maison vide » ou une visite met 
 | Trajet | Départ 15 min avant le poste, retour 15 min après (réglage « Trajet » des repas). |
 | Martin | À l'école de 8h30 à 16h30 les jours d'école ; sinon à la maison (le mercredi et le week-end, il peut rester seul de 13h à 14h15 : la maison est occupée). |
 | Sieste | Un jour d'école, celui qui rentre d'un poste du matin dort jusqu'à 16h00 : il ne compte pas comme présent. |
+| Absences | Une personne absente (Planning → Absences) ne compte pas : ni présence, ni lever de poste. Sans Martin : lever de 8h00 même un jour d'école, et sieste après un poste du matin. Tous absents en même temps : Éco jour et nuit. |
 | Occupation | La maison est occupée si au moins une personne éveillée y est (adulte, Martin, grands-parents) : Confort ; sinon Éco. |
 | Arrondi | Au quart d'heure : une montée en température est avancée, une baisse retardée. |
 
@@ -328,7 +349,8 @@ Exemple : un lundi « un M + un S » → Nuit jusqu'à 5h00, Confort, **Éco de 
 *C. Supabase* :
 1. **SQL Editor** → **New query** → colle le contenu de
    [`supabase/migrations/20261208120000_collections_chauffage.sql`](supabase/migrations/20261208120000_collections_chauffage.sql)
-   → **Run** (ajoute les collections « maison vide » et « visites »).
+   → **Run** (ajoute les collections « maison vide » et « visites »), puis de même avec
+   [`20261222120000_collection_absences.sql`](supabase/migrations/20261222120000_collection_absences.sql) (« absences »).
 2. **New query** → colle le contenu de [`supabase/chauffage.sql`](supabase/chauffage.sql) → **Run**. Il crée le
    schéma privé `chauffage` (jetons, état, journal), le déclencheur sur le planning et les tâches planifiées
    (`chauffage` chaque minute s'il y a du travail, `chauffage-nuit` pour 3h).
@@ -392,7 +414,7 @@ Toutes les valeurs ci-dessous se modifient dans **Réglages**.
 | Midi | M, M2, F : au travail. S : à la maison à **12h00** (départ 12h45). R, CA : à la maison à **12h30**. |
 | Soir | S : au travail. Les autres : à la maison à **19h30**. |
 | Martin | Cantine les lundi, mardi, jeudi et vendredi. À la maison le mercredi, le week-end, pendant les vacances scolaires (zone A) et les jours fériés. Dîne toujours à la maison. |
-| Absences | Cases « Julien absent », « Julie absente », « Martin absent » sur chaque repas : la personne est retirée des convives et ne compte plus comme cuisinier (un jour de cuisine dont le cuisinier est absent au dîner n'en est plus un). |
+| Absences | Périodes saisies dans **Planning → Absences**, et cases « Julien absent », « Julie absente », « Martin absent » sur chaque repas : la personne est retirée des convives et ne compte plus comme cuisinier (un jour de cuisine dont le cuisinier est absent au dîner n'en est plus un). |
 | Mercredi | Théâtre puis cité des arts (hors vacances) : déjeuner à **12h15**, 15 min de cuisine au plus → « Express 15 min ». |
 | Mardi | Julie dîne vers 20h30 (danse, réglée par défaut de 19h00 à 20h15), moi vers 22h45 (volley). |
 | Jeudi | Moi : volley de 20h à 22h, dîner vers 22h15. |
@@ -445,6 +467,7 @@ supabase/functions/agenda-google/  fonction Supabase (Deno) qui écrit dans Goog
   planning.js        calcul des événements (pur, testé)
   synchro.js         connexion OAuth, file d'attente, envoi des différences
   google.js          appels à l'API Google
+supabase/functions/_shared/absences.js  absences individuelles (source unique, repas et chauffage)
 supabase/functions/_shared/calendrier.js  vacances scolaires zone A et jours fériés (source unique,
                      utilisée aussi par l'application) : c'est ici qu'on ajoute une année scolaire
 supabase/functions/chauffage/      fonction Supabase (Deno) qui programme le thermostat Netatmo
@@ -471,8 +494,10 @@ tests/               tests unitaires
 - **Chauffage — pilotage** : si quelqu'un change le planning actif ou passe en mode manuel dans l'app Home + Control,
   l'application ne le remet pas d'elle-même (réactiver le pilotage le fait). La maison vide de plus de 7 jours n'est
   appliquée que si le pilotage automatique est actif.
-- **Chauffage — règles non prises en compte** : absences ponctuelles aux repas (cases « absent »), postes de nuit
+- **Chauffage — règles non prises en compte** : absences ponctuelles aux repas (cases « absent » de l'onglet Semaine ;
+  les périodes de Planning → Absences, elles, sont prises en compte), postes de nuit
   (traités comme une absence jusqu'à minuit), sieste en dehors des jours d'école (inutile : Martin est à la maison).
+- **Absences** : la vue du projet Claude « Sport » et Google Agenda ne les connaissent pas (ils montrent les postes).
 - **Vacances scolaires** : les dates de la zone A (2025-2026 et 2026-2027) sont dans le code
   ([`supabase/functions/_shared/calendrier.js`](supabase/functions/_shared/calendrier.js), utilisé par les repas et le
   chauffage) et ont été vérifiées. Pour une nouvelle année scolaire, ajoute ses dates dans ce fichier (calendrier

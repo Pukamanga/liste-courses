@@ -45,7 +45,11 @@ async function pousser() {
   envoiEnCours = true;
   try {
     for (;;) {
-      const lot = enAttente().slice(0, 500);
+      // Les absences partent à part, en dernier : si la base n'a pas encore reçu la migration qui les
+      // autorise, le reste est quand même enregistré.
+      const attente = enAttente();
+      const autres = attente.filter((d) => d.coll !== 'absences');
+      const lot = (autres.length ? autres : attente).slice(0, 500);
       if (!lot.length) break;
       const { error } = await supabase.from('docs').upsert(
         lot.map(({ coll, id, data, updated_at, deleted }) => ({ coll, id, data, updated_at, deleted })),
@@ -62,6 +66,9 @@ async function pousser() {
 function messageErreur(e) {
   if (e?.code === '42501' || /row-level security/i.test(e?.message || '')) {
     return 'Cette adresse n’est pas autorisée (table « membres » dans Supabase).';
+  }
+  if (/docs_coll_check/.test(e?.message || '')) {
+    return 'Les absences ne sont pas encore partagées : exécutez la migration « collection_absences » dans Supabase (voir le README).';
   }
   return navigator.onLine ? `Erreur de synchronisation : ${e?.message || e}` : 'Hors connexion';
 }

@@ -1,13 +1,16 @@
 // Moteur de règles du chauffage. Module PUR (ni réseau, ni Deno, ni navigateur) :
 // utilisé par la fonction Supabase « chauffage » (envoi à Netatmo) et par l'application (aperçu).
 //
-// Entrées : jours du planning, séjours des grands-parents, périodes « Maison vide », visites,
+// Entrées : jours du planning, séjours des grands-parents, absences individuelles, périodes « Maison vide », visites,
 // réglages. Sortie : pour chaque jour, une liste de créneaux {debut 'HH:MM', min, zone, temp}
 // couvrant 00:00 → 24:00, en heure locale de Paris, arrondis au quart d'heure.
 //
 // Les heures programmées sont celles où la température doit être ATTEINTE : le thermostat
 // Netatmo anticipe lui-même la mise en chauffe.
 import { VACANCES_ZONE_A, decalerJours, jourSemaineIso, jourEcole, periodeVacances, ferie } from '../_shared/calendrier.js';
+import { FAMILLE, JOUR_MIN, enMinutes, plageDuJour, plagesAbsence, estDans } from '../_shared/absences.js';
+
+export { enMinutes };
 
 export const FUSEAU = 'Europe/Paris';
 export const NOM_PLANNING = 'Auto – Appli';
@@ -57,17 +60,9 @@ export const ZONES = {
   absence: { libelle: 'Maison vide', couleur: '#95a5a6' },
 };
 
-const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const JOUR_MIN = 1440;
 const pad = (n) => String(n).padStart(2, '0');
 
-export function enMinutes(h) {
-  if (h === '24:00') return JOUR_MIN;
-  if (!HEURE.test(h || '')) return null;
-  const [a, b] = h.split(':').map(Number);
-  return a * 60 + b;
-}
 export const enHeure = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -130,26 +125,25 @@ export function grandsParentsLe(date, periodes = []) {
   return p ? Math.max(0, Number(p.nb ?? 2)) : 0;
 }
 
-// Plage [debut, fin) en minutes d'une période datée, restreinte au jour `date` (ou null)
-function plageDuJour(date, dDebut, hDebut, dFin, hFin) {
-  if (!DATE.test(dDebut || '') || !DATE.test(dFin || '') || date < dDebut || date > dFin) return null;
-  const a = date === dDebut ? (enMinutes(hDebut) ?? 0) : 0;
-  const b = date === dFin ? (enMinutes(hFin) ?? JOUR_MIN) : JOUR_MIN;
-  return b > a ? [a, b] : null;
-}
-
 const remplir = (tab, a, b, v) => { for (let m = Math.max(0, a); m < Math.min(JOUR_MIN, b); m++) tab[m] = v; };
 
 // Qui est éveillé à la maison, minute par minute.
-// → { present: bool[1440], leverGeneral, premierLever, ecole, gp, ... }
-export function presenceDuJour(date, jour, R, C, periodesGP) {
+// → { present: bool[1440], auLogis: bool[1440] (éveillé ou endormi), tousAbsents: bool[1440],
+//     leverGeneral, premierLever, ecole, gp, ... }
+export function presenceDuJour(date, jour, R, C, periodesGP, absences) {
   const ecole = jourEcole(date, R.vacances, R.joursEcole);
   const nbGP = grandsParentsLe(date, periodesGP);
-  const leverGeneral = enMinutes(ecole ? C.lever.ecole : C.lever.libre) ?? 420;
+  const absence = Object.fromEntries(FAMILLE.map((q) => [q, plagesAbsence(date, q, absences)]));
+  const absentA = (qui, m) => estDans(absence[qui], m);
+  // Sans Martin, pas de lever « jour d'école »
+  const leverEcole = ecole && !absentA('martin', enMinutes(C.lever.ecole) ?? 420);
+  const leverGeneral = enMinutes(leverEcole ? C.lever.ecole : C.lever.libre) ?? 420;
   const nuit = enMinutes(C.nuit) ?? 1260;
   const trajet = Number(R.trajetMin) || 0;
   const present = new Array(JOUR_MIN).fill(false);
-  const leves = [leverGeneral];
+  const auLogis = new Array(JOUR_MIN).fill(nbGP > 0);
+  const leves = []; // réveils de ceux qui ont dormi à la maison
+  if (nbGP > 0 || !absentA('martin', leverGeneral)) leves.push(leverGeneral);
   const details = {};
 
   for (const qui of ADULTES) {
@@ -160,31 +154,44 @@ export function presenceDuJour(date, jour, R, C, periodesGP) {
     const travaille = debut != null && fin != null;
     const matin = travaille && (C.postesMatin || []).includes(code);
     const reveil = matin ? Math.min(enMinutes(C.leverPoste?.[qui]) ?? leverGeneral, leverGeneral) : leverGeneral;
-    leves.push(reveil);
+    if (!absentA(qui, reveil)) leves.push(reveil);
     const moi = new Array(JOUR_MIN).fill(false);
+    const la = new Array(JOUR_MIN).fill(true);
     remplir(moi, reveil, nuit, true);
     if (travaille) {
       const depart = debut - trajet;
       const retour = fin > debut ? fin + trajet : JOUR_MIN; // poste de nuit : absent jusqu'à minuit
       remplir(moi, depart, retour, false);
-      if (matin && ecole) remplir(moi, retour, enMinutes(C.siesteJusqua) ?? retour, false); // sieste
+      remplir(la, depart, retour, false);
+      // Sieste quand Martin n'est pas à la maison : à l'école, ou absent
+      if (matin && (ecole || absentA('martin', retour))) remplir(moi, retour, enMinutes(C.siesteJusqua) ?? retour, false); // sieste
     }
+    for (const [a, b] of absence[qui]) { remplir(moi, a, b, false); remplir(la, a, b, false); }
     details[qui] = { code, travaille, reveil };
-    for (let m = 0; m < JOUR_MIN; m++) present[m] ||= moi[m];
+    for (let m = 0; m < JOUR_MIN; m++) { present[m] ||= moi[m]; auLogis[m] ||= la[m]; }
   }
 
   // Martin : à la maison sauf à l'école (le mercredi et le week-end, il peut rester seul de 13h à
   // 14h15 : la maison est alors occupée).
   const martin = new Array(JOUR_MIN).fill(false);
   remplir(martin, leverGeneral, nuit, true);
-  if (ecole) remplir(martin, enMinutes(C.ecole.debut) ?? 510, enMinutes(C.ecole.fin) ?? 990, false);
-  for (let m = 0; m < JOUR_MIN; m++) present[m] ||= martin[m];
+  const martinLa = new Array(JOUR_MIN).fill(true);
+  if (ecole) {
+    for (const t of [martin, martinLa]) remplir(t, enMinutes(C.ecole.debut) ?? 510, enMinutes(C.ecole.fin) ?? 990, false);
+  }
+  for (const [a, b] of absence.martin) { remplir(martin, a, b, false); remplir(martinLa, a, b, false); }
+  for (let m = 0; m < JOUR_MIN; m++) { present[m] ||= martin[m]; auLogis[m] ||= martinLa[m]; }
 
   // Grands-parents : à la maison toute la journée
   if (nbGP > 0) remplir(present, leverGeneral, nuit, true);
 
+  // Toute la famille est partie (et pas de grands-parents) : la maison est vide, nuit comprise
+  const tousAbsents = Array.from({ length: JOUR_MIN }, (_, m) => !nbGP && FAMILLE.every((q) => absentA(q, m)));
+
   return {
-    present, ecole, nbGP, leverGeneral, nuit, premierLever: Math.min(...leves), details,
+    present, auLogis, tousAbsents, ecole, nbGP, leverGeneral, nuit, details,
+    premierLever: leves.length ? Math.min(...leves) : leverGeneral,
+    absents: FAMILLE.filter((q) => absence[q].length).map((qui) => ({ qui, plages: absence[qui] })),
     vacances: !!periodeVacances(date, R.vacances), ferie: ferie(date),
   };
 }
@@ -195,7 +202,8 @@ export function presenceDuJour(date, jour, R, C, periodesGP) {
 
 /**
  * @param {string} date 'AAAA-MM-JJ'
- * @param {object} ctx { jours: {date: {moi, julie}}, gp: [{debut, fin, nb}], maisonVide: [{debut,
+ * @param {object} ctx { jours: {date: {moi, julie}}, gp: [{debut, fin, nb}], absences: [{qui: [],
+ *   debut, heureDepart, fin, heureRetour}], maisonVide: [{debut,
  *   heureDepart, fin, heureRetour}], visites: [{date, debut, fin, temp}], R: reglesPlanning(),
  *   C: reglagesChauffage() }
  * @returns {{date, creneaux: {debut, min, zone, temp}[], infos}}
@@ -205,7 +213,7 @@ export function creneauxDuJour(date, ctx) {
   const C = ctx.C || reglagesChauffage();
   const T = temperatures(C);
   const jour = ctx.jours?.[date] || {};
-  const P = presenceDuJour(date, jour, R, C, ctx.gp);
+  const P = presenceDuJour(date, jour, R, C, ctx.gp, ctx.absences);
   const zoneOccupee = P.nbGP > 0 ? 'gp' : 'confort';
 
   // 1. Zones de base : Nuit, occupé (Confort ou GP), inoccupé (Éco)
@@ -213,7 +221,7 @@ export function creneauxDuJour(date, ctx) {
   for (let m = 0; m < JOUR_MIN; m++) {
     if (m < P.premierLever || m >= P.nuit) z[m] = 'nuit';
     else if (P.present[m]) z[m] = zoneOccupee;
-    else z[m] = m < P.leverGeneral ? 'trou' : 'eco';
+    else z[m] = m < P.leverGeneral && P.auLogis[m] ? 'trou' : 'eco'; // trou : les autres dorment
   }
   // 2. Départ du matin alors que les autres dorment : Nuit si l'écart dépasse le seuil, sinon on
   //    reste en Confort.
@@ -224,7 +232,8 @@ export function creneauxDuJour(date, ctx) {
     remplir(z, m, f, f - m > (Number(C.seuilNuitMin) || 0) ? 'nuit' : zoneOccupee);
     m = f;
   }
-  // 3. Maison vide (prioritaire sur le planning)
+  // 3. Tous absents en même temps, puis Maison vide (prioritaires sur le planning)
+  for (let m = 0; m < JOUR_MIN; m++) if (P.tousAbsents[m]) z[m] = 'absence-eco';
   const zAbsence = C.maisonVide?.mode === 'hg' ? 'absence-hg' : 'absence-eco';
   for (const v of ctx.maisonVide || []) {
     if (!v || v.deleted) continue;
@@ -250,6 +259,7 @@ export function creneauxDuJour(date, ctx) {
     infos: {
       jourSemaine: jourSemaineIso(date), ecole: P.ecole, vacances: P.vacances, ferie: P.ferie, gp: P.nbGP,
       lever: enHeure(P.premierLever), moi: jour.moi || '', julie: jour.julie || '',
+      absents: P.absents,
     },
   };
 }
