@@ -117,6 +117,7 @@ export async function contexte(q, maintenant) {
   return {
     aujourdhui, R, C, jours,
     gp: await docsDe(q, 'gp'),
+    absences: await docsDe(q, 'absences'),
     maisonVide: await docsDe(q, 'maisonvide'),
     visites: (await docsDe(q, 'visites')).filter((v) => v.date >= aujourdhui && v.date <= dernier),
   };

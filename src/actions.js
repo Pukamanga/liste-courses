@@ -1,5 +1,5 @@
 // Actions sur les menus (proposition, « Autre idée », choix manuel, notes).
-import { donnees, doc, lot, mettre, modifier } from './store.js';
+import { donnees, doc, lot, mettre, modifier, supprimer } from './store.js';
 import { reglages, creneauxAutour } from './calcul.js';
 import { proposer, restesDe, propositionValide } from './moteur/proposition.js';
 import { lundiDe, aujourdhui, ajouterJours } from './moteur/dates.js';
@@ -64,6 +64,28 @@ export function noter(c, note) {
 export function basculerMartinAime(c) {
   const m = doc('menus', c.id);
   if (m) modifier('menus', c.id, { martinAime: !m.martinAime });
+}
+
+// Absences individuelles : les convives, les courses et le chauffage se recalculent tout seuls. Pour les
+// semaines déjà proposées, on retire les plats des repas où il n'y a plus personne et on remplit ceux
+// qui retrouvent des convives ; le reste du menu ne bouge pas.
+function ajusterMenus(absence) {
+  const auj = aujourdhui();
+  const semaines = new Set(Object.entries(donnees('menus'))
+    .filter(([id, m]) => m?.platId && id.slice(0, 10) >= auj)
+    .map(([id]) => lundiDe(id.slice(0, 10)))
+    .filter((l) => ajouterJours(l, 6) >= absence.debut && l <= absence.fin));
+  for (const lundi of [...semaines].sort()) proposerSemaine(lundi);
+}
+
+export function ajouterAbsence(absence) {
+  mettre('absences', `abs-${Date.now()}`, absence);
+  ajusterMenus(absence);
+}
+
+export function retirerAbsence(absence) {
+  supprimer('absences', absence.id);
+  ajusterMenus(absence);
 }
 
 export function enregistrerPlat(plat) {

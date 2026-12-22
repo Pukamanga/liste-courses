@@ -2,10 +2,10 @@
 -- Chauffage : programmation automatique du thermostat Netatmo (fonction Supabase « chauffage »).
 --
 -- À exécuter une fois dans Supabase → SQL Editor → New query → Run,
--- APRÈS supabase/migrations/20261208120000_collections_chauffage.sql. Ré-exécutable sans risque.
+-- APRÈS les fichiers de supabase/migrations/. Ré-exécutable sans risque.
 --
 -- Fonctionnement :
---   1. chaque modification du planning (jours, grands-parents, maison vide, visites, réglages utiles)
+--   1. chaque modification du planning (jours, grands-parents, absences, maison vide, visites, réglages utiles)
 --      est notée dans chauffage.file par un déclencheur sur public.docs, avec un délai de 5 minutes
 --      (plusieurs modifications rapprochées sont regroupées en un seul envoi) ;
 --   2. chaque nuit à 3h (heure de Paris), un recalcul complet est demandé ;
@@ -101,7 +101,7 @@ security definer
 set search_path = chauffage, public
 as $$
 begin
-  if new.coll in ('gp', 'maisonvide', 'visites')
+  if new.coll in ('gp', 'maisonvide', 'visites', 'absences')
      or (new.coll = 'reglages' and new.id = 'chauffage') then
     if tg_op = 'INSERT' or (old.data, old.deleted) is distinct from (new.data, new.deleted) then
       perform chauffage.demander(5);
@@ -132,7 +132,7 @@ drop trigger if exists chauffage_netatmo on public.docs;
 create trigger chauffage_netatmo
   after insert or update on public.docs
   for each row
-  when (new.coll in ('jours', 'gp', 'maisonvide', 'visites', 'reglages'))
+  when (new.coll in ('jours', 'gp', 'maisonvide', 'visites', 'absences', 'reglages'))
   execute function chauffage.noter_changement();
 
 -- Recalcul de nuit : appelée à 1h et 2h UTC, n'agit qu'à 3h heure de Paris (été comme hiver)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { mettre, supprimer } from '../store.js';
 import { configure, useSync } from '../sync.js';
 import { reglages } from '../calcul.js';
+import { libelleAbsence } from '../moteur/absences.js';
 import { libelleDate, JOURS_COURTS, depuisIso } from '../moteur/dates.js';
 import {
   ZONES, NOM_PLANNING, SEUIL_ABSENCE_LONGUE_JOURS, estLongue, temperatures,
@@ -138,6 +139,7 @@ function libelleZone(c) {
 
 function Apercu() {
   const jours = apercu();
+  const { noms } = reglages();
   return (
     <div class="carte">
       <h3>Les 7 prochains jours</h3>
@@ -154,6 +156,7 @@ function Apercu() {
               {[j.infos.moi && `${j.infos.moi}`, j.infos.julie && `${j.infos.julie}`].filter(Boolean).join(' / ') || 'planning vide'}
               {j.infos.ecole ? ' · école' : j.infos.vacances ? ' · vacances' : j.infos.ferie ? ' · férié' : ''}
               {j.infos.gp ? ' · grands-parents' : ''}
+              {j.infos.absents.map((a) => ` · ${libelleAbsence(a.qui, a.plages, noms)}`).join('')}
             </span>
           </div>
           <div class="barre" role="img" aria-label={j.creneaux.map((c) => `${c.debut} ${libelleZone(c)} ${c.temp} degrés`).join(', ')}>
@@ -193,7 +196,7 @@ function MaisonVide() {
   return (
     <div class="carte">
       <h3>🧳 Maison vide</h3>
-      <p class="doux petit-texte">Pendant ces périodes : {C.maisonVide.mode === 'hg' ? `hors-gel (${degres(T.horsGel)})` : `Éco (${degres(T.eco)})`},
+      <p class="doux petit-texte">Quand nous partons tous. Pour l’absence d’une seule personne : onglet Planning → Absences. Pendant ces périodes : {C.maisonVide.mode === 'hg' ? `hors-gel (${degres(T.horsGel)})` : `Éco (${degres(T.eco)})`},
         puis retour au Confort à l’heure de retour. Au-delà de {SEUIL_ABSENCE_LONGUE_JOURS} jours, le thermostat passe en mode
         {C.maisonVide.mode === 'hg' ? ' hors-gel' : ' absent'} jusqu’à {C.maisonVide.repriseAvantRetourH} h avant le retour (pilotage automatique actif).</p>
       {liste.map((v) => (

@@ -1,6 +1,7 @@
 // Message à coller dans le projet Claude « Menus de la semaine » : les repas à prévoir
 // (calculés depuis le planning), le stock saisi dans l'app et les notes des repas récents.
 import { JOURS_LONGS, MOIS_LONGS, depuisIso, ajouterJours } from './dates.js';
+import { libelleAbsence } from './absences.js';
 
 export const CHAMPS_STOCK = [
   { id: 'congelateur', titre: 'Congélateur', aide: 'Plats maison, légumes surgelés, poisson…' },
@@ -50,7 +51,8 @@ export function messageMenusClaude({ titreSemaine, jours, depuis, menus = {}, pl
   for (const j of jours.filter((x) => x.date >= depuis)) {
     const infos = [`${R.noms.moi} : ${j.postes.moi}`, `${R.noms.julie} : ${j.postes.julie}`];
     for (const a of j.activites.filter((x) => !x.ignoree)) infos.push(`${a.nom} (${nom(a.qui, R)} ${heure(a.debut)}–${heure(a.fin)})`);
-    const extra = [j.vacances && `vacances (${j.vacances})`, j.ferie && `férié (${j.ferie})`,
+    const extra = [...j.absences.map((a) => libelleAbsence(a.qui, a.plages, R.noms)),
+      j.vacances && `vacances (${j.vacances})`, j.ferie && `férié (${j.ferie})`,
       j.incomplet && '⚠️ planning incomplet'].filter(Boolean);
     const lignes = [];
     for (const repas of ['midi', 'soir']) {

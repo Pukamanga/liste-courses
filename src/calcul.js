@@ -12,23 +12,31 @@ export function periodesGP() {
   return Object.entries(donnees('gp')).map(([id, g]) => ({ id, ...g }));
 }
 
-export function analyser(date, R = reglages(), gp = periodesGP()) {
-  return analyserJour(date, doc('jours', date) || {}, R, gp);
+// Absences individuelles, dans l'ordre des départs
+export function absences() {
+  return Object.entries(donnees('absences')).map(([id, a]) => ({ id, ...a }))
+    .sort((a, b) => `${a.debut}${a.heureDepart || ''}`.localeCompare(`${b.debut}${b.heureDepart || ''}`));
+}
+
+export function analyser(date, R = reglages(), gp = periodesGP(), abs = absences()) {
+  return analyserJour(date, doc('jours', date) || {}, R, gp, abs);
 }
 
 export function semaine(lundi) {
   const R = reglages();
   const gp = periodesGP();
-  return joursDeLaSemaine(lundi).map((d) => analyser(d, R, gp));
+  const abs = absences();
+  return joursDeLaSemaine(lundi).map((d) => analyser(d, R, gp, abs));
 }
 
 // Créneaux de la semaine + quelques jours après (pour les restes)
 export function creneauxAutour(lundi, joursEnPlus = 4) {
   const R = reglages();
   const gp = periodesGP();
+  const abs = absences();
   const dates = Array.from({ length: 7 + joursEnPlus }, (_, i) => ajouterJours(lundi, i));
   return dates.flatMap((d) => {
-    const j = analyser(d, R, gp);
+    const j = analyser(d, R, gp, abs);
     return [j.creneaux.midi, j.creneaux.soir];
   });
 }

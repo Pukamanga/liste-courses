@@ -265,3 +265,43 @@ describe('conversion en planning Netatmo', () => {
     expect(() => versNetatmo(septJours(LUN, {}, 8), { roomId: 'r', C })).toThrow(/même jour/);
   });
 });
+
+describe('absences individuelles', () => {
+  const abs = (qui, debut, heureDepart, fin, heureRetour) => ({ absences: [{ qui: [].concat(qui), debut, heureDepart, fin, heureRetour }] });
+
+  it('Martin absent un jour de vacances : Éco quand les deux parents travaillent', () => {
+    const e = abs('martin', '2026-12-20', '09:00', '2026-12-26', '18:00');
+    expect(resume(calcul(VACANCES, { moi: 'M2', julie: 'S' }, e))).toEqual([
+      '00:00 nuit 17', '08:00 confort 19', '13:00 eco 16', '16:45 confort 19', '21:00 nuit 17',
+    ]);
+  });
+
+  it('Martin absent un jour d’école : lever « libre »', () => {
+    const e = abs('martin', '2026-12-05', '09:00', '2026-12-09', '18:00');
+    expect(resume(calcul(LUN, { moi: 'R', julie: 'R' }, e))).toEqual(['00:00 nuit 17', '08:00 confort 19', '21:00 nuit 17']);
+  });
+
+  it('Julie absente : son lever de poste ne compte pas, la maison reste occupée par les autres', () => {
+    const e = abs('julie', '2026-12-11', '18:00', DIM, '18:00');
+    expect(resume(calcul(SAM, { moi: 'R', julie: 'M' }, e))).toEqual(['00:00 nuit 17', '08:00 confort 19', '21:00 nuit 17']);
+  });
+
+  it('seul à la maison et du matin : Éco dès le départ, personne ne dort encore', () => {
+    const e = abs(['julie', 'martin'], '2026-12-11', '18:00', DIM, '18:00');
+    expect(resume(calcul(SAM, { moi: 'M', julie: 'R' }, e))).toEqual([
+      '00:00 nuit 17', '05:00 confort 19', '06:00 eco 16', '16:00 confort 19', '21:00 nuit 17',
+    ]);
+  });
+
+  it('tous absents en même temps : maison vide, nuit comprise, jusqu’au premier retour', () => {
+    const absences = [
+      { qui: ['martin'], debut: '2026-12-11', heureDepart: '18:00', fin: '2026-12-14', heureRetour: '18:00' },
+      { qui: ['moi', 'julie'], debut: '2026-12-11', heureDepart: '19:00', fin: DIM, heureRetour: '17:00' },
+    ];
+    expect(resume(calcul(SAM, { moi: 'R', julie: 'R' }, { absences }))).toEqual(['00:00 absence 16']);
+    expect(resume(calcul(DIM, { moi: 'R', julie: 'R' }, { absences }))).toEqual(['00:00 absence 16', '17:00 confort 19', '21:00 nuit 17']);
+    // grands-parents à la maison : elle n'est pas vide
+    const gp = [{ debut: SAM, fin: SAM, nb: 2 }];
+    expect(resume(calcul(SAM, { moi: 'R', julie: 'R' }, { absences, gp }))).toEqual(['00:00 nuit 17', '08:00 gp 20', '21:00 nuit 17']);
+  });
+});

@@ -80,6 +80,7 @@ main { padding: 12px 12px 24px; }
 .ligne-jour.we { background: color-mix(in srgb, var(--accent-clair) 50%, transparent); }
 .ligne-jour .date { font-size: .9rem; line-height: 1.1; }
 .ligne-jour .date small { display: block; color: var(--doux); font-size: .7rem; }
+.ligne-absence { grid-column: 1 / -1; font-size: .78rem; color: var(--doux); }
 .poste { height: 40px; border-radius: 8px; border: 1px solid var(--ligne); background: var(--fond); font-weight: 700; font-size: 1rem; }
 .poste.M { background: var(--M); } .poste.S { background: var(--S); } .poste.M2 { background: var(--M2); }
 .poste.F { background: var(--F); } .poste.R { background: var(--R); } .poste.CA { background: var(--CA); }

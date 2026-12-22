@@ -3,6 +3,7 @@ import { doc, modifier } from '../store.js';
 import { semaine, reglages, nomDe } from '../calcul.js';
 import { ajouterJours, libelleDate, aujourdhui, depuisIso, MOIS_LONGS, lundiDe } from '../moteur/dates.js';
 import { ETIQ } from '../moteur/reglages.js';
+import { accordAbsent, libelleAbsence } from '../moteur/absences.js';
 import { MenusClaude } from './MenusClaude.jsx';
 
 export const CLASSES_ETIQ = {
@@ -69,6 +70,9 @@ export function Semaine({ lundi, setLundi, Repas, actions }) {
             {R.noms.moi} : <b>{j.postes.moi}</b> · {R.noms.julie} : <b>{j.postes.julie}</b>
             {j.activites.filter((a) => !a.ignoree).map((a) => <span key={a.id}> · {a.nom} ({nomDe(a.qui, R)} {a.debut}–{a.fin})</span>)}
           </div>
+          {j.absences.length > 0 && (
+            <div class="postes-jour">🧳 {j.absences.map((a) => libelleAbsence(a.qui, a.plages, R.noms)).join(' · ')}</div>
+          )}
           {j.avertissements.map((w) => <div class="alerte" key={w}>⚠️ {w}</div>)}
           {['midi', 'soir'].map((repas) => (
             <Creneau key={repas} c={j.creneaux[repas]} jour={j} R={R} Repas={Repas} />
@@ -79,18 +83,18 @@ export function Semaine({ lundi, setLundi, Repas, actions }) {
   );
 }
 
-const ACCORD = { julie: 'absente' };
-
 function Creneau({ c, jour, R, Repas }) {
   const j = doc('jours', c.date) || {};
-  const absent = (qui) => !!j[`${qui}Absent`]?.[c.repas];
+  const ponctuel = (qui) => !!j[`${qui}Absent`]?.[c.repas];
+  // Absence saisie dans « Planning » : elle s'impose, la case est cochée et bloquée
+  const enPeriode = (qui) => jour.absences.some((a) => a.qui === qui && a[c.repas]);
   // Case affichée si la personne mangerait normalement à la maison à ce repas (ou est déjà marquée absente)
-  const possible = (qui) => absent(qui) || (qui === 'martin'
+  const possible = (qui) => ponctuel(qui) || (qui === 'martin'
     ? c.repas === 'soir' || !jour.ecole
     : R.postes[jour.postes[qui]]?.[c.repas] === 'maison');
   const basculer = (qui) => {
     const cle = `${qui}Absent`;
-    modifier('jours', c.date, { [cle]: { ...(j[cle] || {}), [c.repas]: !absent(qui) } });
+    modifier('jours', c.date, { [cle]: { ...(j[cle] || {}), [c.repas]: !ponctuel(qui) } });
   };
   const personnes = ['moi', 'julie', 'martin'].filter(possible);
   return (
@@ -112,7 +116,8 @@ function Creneau({ c, jour, R, Repas }) {
         <div class="rangee" style="margin-top:6px;gap:12px">
           {personnes.map((qui) => (
             <label class="case doux" key={qui}>
-              <input type="checkbox" checked={absent(qui)} onChange={() => basculer(qui)} /> {R.noms[qui]} {ACCORD[qui] || 'absent'}
+              <input type="checkbox" checked={ponctuel(qui) || enPeriode(qui)} disabled={enPeriode(qui)}
+                title={enPeriode(qui) ? 'Absence saisie dans « Planning »' : undefined} onChange={() => basculer(qui)} /> {R.noms[qui]} {accordAbsent(qui)}
             </label>
           ))}
         </div>

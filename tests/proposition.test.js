@@ -220,3 +220,22 @@ describe('anciennes propositions devenues non conformes', () => {
     expect(res[avec[0].id].platId).toBe('hachis');
   });
 });
+
+describe('repas où il n’y a plus personne (absences)', () => {
+  const absences = [{ qui: ['moi', 'julie', 'martin'], debut: '2026-11-07', heureDepart: '09:00', fin: '2026-11-07', heureRetour: '16:00' }];
+  const j = analyserJour('2026-11-07', { moi: 'R', julie: 'R' }, R, [], absences);
+  const cr = [j.creneaux.midi, j.creneaux.soir];
+
+  it('la proposition automatique est retirée, avec ses restes', () => {
+    const menus = { [cr[0].id]: { platId: 'hachis', auto: true }, [cr[1].id]: { platId: 'hachis', reste: cr[0].id, auto: true } };
+    const res = proposer(cr, PLATS, menus, R, { graine: 'a' });
+    expect(res[cr[0].id]).toBe(null);
+    expect(res[cr[1].id].platId).toBeTruthy();
+    expect(res[cr[1].id].reste).toBe(null);
+  });
+
+  it('un plat verrouillé est conservé', () => {
+    const res = proposer(cr, PLATS, { [cr[0].id]: { platId: 'soupe', verrouille: true } }, R, { graine: 'a' });
+    expect(res[cr[0].id].platId).toBe('soupe');
+  });
+});
